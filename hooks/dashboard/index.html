@@ -58,7 +58,7 @@
 <main id="overviewMain">
   <div class="grid2">
     <section><h2>Pending approvals</h2><div id="approvals" class="wrap"></div></section>
-    <section><h2>Active agents</h2><div id="agents" class="wrap"></div></section>
+    <section><h2>Agents</h2><div id="agents" class="wrap"></div><h3>Finished in this window</h3><div id="finished" class="wrap"></div></section>
   </div>
   <section><h2>Projects</h2><div id="projects" class="wrap"></div></section>
   <section><h2>Sessions</h2><div id="sessions" class="wrap"></div>
@@ -110,6 +110,7 @@ async function refresh() {
     $('pricing').innerHTML = `<a href="${esc(d.pricing.source)}" target="_blank" rel="noopener">pricing</a> as of ${esc(d.pricing.retrieved)}`;
     $('approvals').innerHTML = table(['Where', 'Project', 'What', 'Status'], d.approvals.map((a) => `<tr><td>${a.source === 'discord' ? 'Discord #' + esc(a.n) : 'session prompt'}</td><td>${esc(a.project)}</td><td class="wide"><code>${esc(a.what)}</code></td><td>${esc(a.status || ago(a.ts))}</td></tr>`), 'Nothing waiting.');
     $('agents').innerHTML = table(['Type', 'Project', 'Running for', 'Session'], d.agents.map((a) => `<tr><td>${esc(a.agent_type)}</td><td>${esc(a.project)}</td><td>${ago(a.since).replace(' ago', '')}</td><td class="muted">${esc(a.session.slice(0, 8))}</td></tr>`), 'No subagents running.');
+    $('finished').innerHTML = table(['Type', 'Project', 'Finished', 'Took', 'Session'], (d.finished || []).map((a) => `<tr><td>${esc(a.agent_type)}</td><td>${esc(a.project)}</td><td>${time(a.until)}</td><td>${dur(Date.parse(a.until) - Date.parse(a.since))}</td><td class="muted">${esc(a.session.slice(0, 8))}</td></tr>`), 'No subagents finished in this window.');
     $('projects').innerHTML = table(['Project', '#Sessions', '#Active', '#Tokens', '#Est. cost', 'Last activity'], d.projects.map((p) => `<tr><td>${esc(p.project)}</td><td class="num">${p.sessions}</td><td class="num">${p.active}</td>${tok(p.tokens)}<td>${ago(p.last)}</td></tr>`), 'No sessions in this window.');
     $('sessions').innerHTML = table(['Status', 'Project', 'Title', 'Model', 'Start', 'Duration', 'Stage', '#Tokens', '#Est. cost', 'Branch / diff'], d.sessions.map((s) => `<tr class="click${s.id === selected ? ' sel' : ''}" data-id="${esc(s.id)}"><td><span class="pill ${s.status}">${s.status}</span></td><td>${esc(s.project)}</td><td class="wide">${esc(s.title.slice(0, 120)) || '<span class="muted">(untitled)</span>'}${s.subagents ? ` <span class="muted">+${s.subagents} subagents</span>` : ''}${s.skipped ? ` <span class="bad">${s.skipped} file(s) over 64 MB not counted</span>` : ''}</td><td>${esc(s.models.map((m) => m.replace(/^claude-/, '')).join(', '))}</td><td>${time(s.start)}</td><td>${dur(s.duration_ms)}</td><td class="wide">${esc(s.stage)}${s.last_tool ? `<br><span class="muted">${esc(s.last_tool)}</span>` : ''}${s.hooked ? '' : '<br><span class="muted">no hook events (transcript only)</span>'}</td>${tok(s.tokens)}<td class="wide">${esc(s.branch || '')}${s.diff ? `<br><span class="muted">${esc(s.diff)}</span>` : ''}</td></tr>`), 'No sessions in this window.');
     document.querySelectorAll('#sessions tr.click').forEach((tr) => { tr.onclick = () => { selected = tr.dataset.id; detail(); refresh(); }; });

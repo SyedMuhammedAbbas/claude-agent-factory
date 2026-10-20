@@ -218,6 +218,7 @@ async function snapshot(days) {
 
   const sessions = [];
   const agents = [];
+  const finished = [];
   const errors = [];
   const approvals = [];
   for (const s of byId.values()) {
@@ -247,14 +248,14 @@ async function snapshot(days) {
       branch: gitEv ? gitEv.branch : null, diff: gitEv ? [gitEv.diff, gitEv.diff_cached && `staged: ${gitEv.diff_cached}`].filter(Boolean).join('; ') : null,
       hooked: ev.length > 0,
     });
-    if (!ended) {
-      const open = new Map();
-      for (const e of ev) {
-        if (e.event === 'SubagentStart') open.set(e.agent_id, e);
-        if (e.event === 'SubagentStop') open.delete(e.agent_id);
-      }
-      for (const a of open.values()) if (now - Date.parse(a.ts) < 12 * 3600 * 1000) agents.push({ session: s.id, project, agent_id: a.agent_id, agent_type: a.agent_type, since: a.ts });
+    const open = new Map();
+    const runs = new Map(); // agent_id -> first start and last stop in the window (a resumed agent stops more than once)
+    for (const e of ev) {
+      if (e.event === 'SubagentStart') { open.set(e.agent_id, e); if (!runs.has(e.agent_id)) runs.set(e.agent_id, { type: e.agent_type, since: e.ts }); }
+      if (e.event === 'SubagentStop') { open.delete(e.agent_id); const r = runs.get(e.agent_id); if (r) r.until = e.ts; }
     }
+    if (!ended) for (const a of open.values()) if (now - Date.parse(a.ts) < 12 * 3600 * 1000) agents.push({ session: s.id, project, agent_id: a.agent_id, agent_type: a.agent_type, since: a.ts });
+    for (const [id, r] of runs) if (r.until && !open.has(id)) finished.push({ session: s.id, project, agent_id: id, agent_type: r.type, since: r.since, until: r.until });
     for (const e of ev) if (e.error) errors.push({ session: s.id, project, ts: e.ts, event: e.event, tool: e.tool_name, summary: e.tool, error: e.error_text });
     const perm = [...ev].reverse().find((e) => e.event === 'PermissionRequest' || (e.event === 'Notification' && e.notification_type === 'permission_prompt'));
     if (perm && !ended && !ev.some((e) => e.ts > perm.ts && ACTIVITY.has(e.event) && e.event !== 'PreToolUse')) {
@@ -283,7 +284,7 @@ async function snapshot(days) {
     generated: new Date().toISOString(), days, since: new Date(since).toISOString(),
     pricing: { source: PRICING.source, retrieved: PRICING.retrieved },
     projects: Object.values(projects).sort((a, b) => ((a.last || '') < (b.last || '') ? 1 : -1)),
-    sessions, agents, errors: errors.slice(0, 100), approvals,
+    sessions, agents, finished: finished.sort((a, b) => (a.until < b.until ? 1 : -1)).slice(0, 100), errors: errors.slice(0, 100), approvals,
   };
 }
 
