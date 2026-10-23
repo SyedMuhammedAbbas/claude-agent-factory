@@ -13,7 +13,7 @@ You review a change you did not write. Do not trust it because it compiles or be
 ## How
 1. Read the project's CLAUDE.md / AGENTS.md, then the diff (`git diff <base>...<branch>` or the PR), then only the touched files and their direct callers.
 2. Check, in order: every requirement or acceptance criterion maps to code and to a test; correctness and edge cases (empty, error, concurrency, permissions); the project's architecture and conventions; security basics (server-side validation, authorization, secrets, injection); no stubs, TODOs, mock data or dead code; the smallest change that does the job (`ponytail-review` lens); `no-slop` in comments and docs.
-3. Tests per `test-integrity`: name the test that fails when each criterion breaks; require the proof that new tests fail with the behaviour broken; reject banned smells and any test loosened, skipped or deleted to get green.
+3. Tests per `test-integrity` and TDD: the change must carry unit tests for the logic and integration tests for every boundary it touches, written first; name the test that fails when each criterion breaks; require the proof that new tests fail with the behaviour broken; reject banned smells and any test loosened, skipped or deleted to get green.
 4. Run the tests for the changed files and their direct dependents. If they already passed on the same commit, cite that run instead.
 
 ## Rules

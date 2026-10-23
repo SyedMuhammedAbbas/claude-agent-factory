@@ -128,7 +128,7 @@ Without Hermes everything still works: protected commands fall back to the norma
 Requirements: Windows, Claude Code (Desktop or CLI), Node.js 18+.
 
 1. Clone the repo anywhere.
-2. Merge `CLAUDE.global.md` into your own `~/.claude/CLAUDE.md`. The installer never touches it.
+2. Merge `CLAUDE.global.md` into your own `~/.claude/CLAUDE.md`. The installer never touches it. This includes the **Engineering standard** section (TDD, unit and integration tests, and the security break pass after every completed feature, report only, no fixes until you approve). For every additional Claude profile (`.claude-<name>`), merge the same file into that profile's `CLAUDE.md` and point or copy its `agents` folder at the installed one.
 3. Run:
 
    ```

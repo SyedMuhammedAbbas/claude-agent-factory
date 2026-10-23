@@ -46,6 +46,9 @@ Spawn `engineer` with: worktree path, branch, base, spec path, the gates to run,
 - `security-reviewer`: only for money, payments, auth, permissions, tokens, realtime or bidding, secrets, public endpoints.
 Each writes `<job>/review-<lens>-r<round>.md`; first line `VERDICT: PASS` or `VERDICT: CHANGES`. Record each verdict in `job.json` `reviews`.
 
+## 5b. Break pass, every feature
+Once review is green and before step 7, spawn `security-reviewer` in break mode on the finished feature, whatever it touches. It tries to break it as a security engineer and a pentester and writes `<job>/break-r<round>.md` (first line `BREAK: <n> found` or `BREAK: none found`). Send the owner the findings as short bullets: what broke, how to reproduce it, severity. **Fix nothing until the owner approves**; approved fixes go back to `engineer` test-first (a failing test that reproduces the break), then re-run the affected reviewers. Set stage `needs-human` while waiting.
+
 ## 6. Rework, bounded
 Any `CHANGES`: resume the same engineer with SendMessage, pointing at the review files; `round` + 1. At most 2 resumes. Then re-run only the reviewers that said `CHANGES` (and any whose area the fix touched). Still `CHANGES` after round 2 -> `needs-human`.
 

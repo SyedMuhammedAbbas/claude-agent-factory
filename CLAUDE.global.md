@@ -38,6 +38,13 @@ This chat is the only entry point, and the main session is the coordinator. No m
 - Queue every Odoo change as a proposal: `python %LOCALAPPDATA%\hermes\scripts\agent_ops.py propose --file <json>`; the owner approves in Discord with `approve N`. Skills: `odoo-tickets`, `qa-evidence`, `daily-timesheets`.
 - One PM system only: Odoo via Hermes. No other boards, task trackers or ticket files.
 
+## Engineering standard (every agent, every project)
+Applies by default to every agent and every profile. A project's own CLAUDE.md wins only where it is stricter.
+- **TDD.** For any feature or bug fix: write the failing test first from the requirement, run it and see it fail for the right reason, write the minimum code to pass, then refactor. A bug fix starts with a test that reproduces the bug. Never write the test after the code and call it TDD.
+- **Unit tests** for pure logic and every new function or component. **Integration tests** for anything that crosses a boundary: database, queue, HTTP API, auth and permissions, realtime, payments, external providers (through the project's stubs). Tests assert behavior, not implementation.
+- **Done means green.** A feature is not done until its unit and integration tests pass; quote the result lines. If the project has no integration harness, say so and propose one; never skip silently or mock the boundary away.
+- **Security break pass, every time a feature is complete.** Hand the finished feature to `security-reviewer` in break mode: act as a security engineer and pentester and try to break it (authorization bypass and IDOR, injection, input abuse, races and replay, missing idempotency, rate limits, secret or PII leakage, privilege escalation, error leakage). Local or test environments only, never production or third-party systems. Report to the owner as short bullets: what broke, how to reproduce it, severity. **Do not fix any of it until the owner approves.** Approved fixes follow TDD: a failing test that reproduces the break first.
+
 ## Approvals
 Ask the owner before: protected ticket-stage moves, merges to staging or production, destructive operations (deletes, resets, force pushes, data wipes), sensitive infrastructure (production deploys, DNS, billing, secrets, CI/CD), and any other configured protected action. A PreToolUse hook enforces these; if it blocks, ask, never work around it. Everything else: proceed.
 
