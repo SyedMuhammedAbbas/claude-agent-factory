@@ -1,8 +1,24 @@
 # Agent Factory for Claude Code
 
-A chat-first software factory built only from native Claude Code parts: one set of global rules, five subagents, one optional `/factory` skill, and two hooks (telemetry and an approval gate) with a local dashboard.
+Turn one Claude Code session into a small, disciplined engineering team: it decides when to do the work itself and when to hand parts to a builder, a reviewer, QA, a security reviewer or a docs writer, and it cannot push to a protected branch or deploy without your approval.
 
-There is no orchestrator service, no LLM router, no mandatory ticket or command. You talk to the main Claude Code session. It reads the project, decides whether to do the work itself or delegate parts of it, runs the project's own checks, and reports back. Agents are spawned only when they save context or add an independent view.
+It is built only from native Claude Code parts: one set of global rules, five subagents, one optional `/factory` skill, and two hooks (telemetry and an approval gate) with a local dashboard. There is no orchestrator service, no LLM router and no mandatory ticket or command. You talk to the main session as usual.
+
+**Who it is for:** developers who already use Claude Code daily and want review, testing and approval steps to happen by default instead of by reminder.
+
+**Platform:** built and tested on Windows (`install.ps1`). On macOS the board, server and usage tests pass, and the approval-gate test fails on 2 of its cases, both Windows paths (`C:/Users/x`, `Remove-Item ... C:\Users\x`). There is no macOS installer yet.
+
+## Quick start (Windows)
+
+```
+git clone https://github.com/SyedMuhammedAbbas/claude-agent-factory
+cd claude-agent-factory
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+Then merge `CLAUDE.global.md` into `~/.claude/CLAUDE.md`, restart Claude Code and work in chat as usual. Say `/factory <feature>` only for a large multi-part feature. Details are under [Install](#install).
+
+## What is in the repo
 
 ```
 CLAUDE.global.md              global working rules (merge into ~/.claude/CLAUDE.md)
@@ -41,7 +57,7 @@ Every request goes through the same four steps in the main session:
 | UI change or user flow to verify (375px / 1440px screens, a11y) | `qa` |
 | Money, payments, auth, permissions, tokens, realtime, secrets, public endpoints, new dependencies | add `security-reviewer` |
 | README, CHANGELOG, release notes (only when asked or a documented contract changed) | `docs` |
-| Ticket status, "work on ticket #123", Odoo changes, Discord | Hermes, then build as above |
+| Ticket status, "work on ticket #123", Odoo changes, Discord | Hermes (optional integration), then build as above |
 | A large multi-part feature, or you say `/factory` | the `factory` skill |
 
 ### Hand-off contract
@@ -117,15 +133,15 @@ Edit `hooks/protected.json` and re-run `install.ps1` to change the rules.
 
   Stages: `queued`, `building`, `review`, `qa`, `fix-needed`, `evidence-pending`, `done`, `blocked`.
 
-## Hermes
+## Hermes (optional)
 
-[Hermes](https://github.com/NousResearch/hermes-agent) is the one external piece: it owns Odoo tickets and Discord. The factory reads ticket context read-only and never writes to Odoo directly; every Odoo change is queued with `agent_ops.py propose` and approved in Discord. The approval gate and the dashboard look for Hermes in `%LOCALAPPDATA%\hermes` (override with `HERMES_HOME`).
+You do not need Hermes or Odoo to use the factory. [Hermes](https://github.com/NousResearch/hermes-agent) is the one external piece: it owns Odoo tickets and Discord. The factory reads ticket context read-only and never writes to Odoo directly; every Odoo change is queued with `agent_ops.py propose` and approved in Discord. The approval gate and the dashboard look for Hermes in `%LOCALAPPDATA%\hermes` (override with `HERMES_HOME`).
 
 Without Hermes everything still works: protected commands fall back to the normal Claude Code prompt and the dashboard shows no Discord approvals.
 
 ## Install
 
-Requirements: Windows, Claude Code (Desktop or CLI), Node.js 18+.
+Requirements: Windows, Claude Code (Desktop or CLI), Node.js 18+. Hermes is optional.
 
 1. Clone the repo anywhere.
 2. Merge `CLAUDE.global.md` into your own `~/.claude/CLAUDE.md`. The installer never touches it. This includes the **Engineering standard** section (TDD, unit and integration tests, and the security break pass after every completed feature, report only, no fixes until you approve). For every additional Claude profile (`.claude-<name>`), merge the same file into that profile's `CLAUDE.md` and point or copy its `agents` folder at the installed one.
