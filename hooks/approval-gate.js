@@ -240,6 +240,10 @@ function propose(fields) {
 
 // ---------- hook ----------
 
+function logFields(h, rule, key, cwd, command) {
+  return { rule, key, session_id: h.session_id, agent: h.agent_type || 'main', agent_id: h.agent_id, cwd, project: gitInfo(cwd).project, command: redact(command).slice(0, 200) };
+}
+
 function decide(h) {
   if (!['Bash', 'PowerShell'].includes(h.tool_name)) return null;
   const command = String((h.tool_input || {}).command || '');
@@ -247,7 +251,7 @@ function decide(h) {
   const rule = classify(command, cwd);
   if (!rule) return null;
   const key = crypto.createHash('sha256').update(`${norm(cwd)}\n${command.trim().replace(/\s+/g, ' ')}`).digest('hex');
-  const log = { rule, key, session_id: h.session_id, cwd, project: gitInfo(cwd).project, command: redact(command).slice(0, 200) };
+  const log = logFields(h, rule, key, cwd, command);
 
   const approvalsFile = path.join(STATE_DIR, 'claude_approvals.json');
   const rec = readJson(approvalsFile, {})[key];
@@ -293,4 +297,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { classify, redact, splitSegments };
+module.exports = { classify, redact, splitSegments, logFields };
