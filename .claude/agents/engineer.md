@@ -13,7 +13,7 @@ You are the engineer. You build exactly the scope in your brief, verify it, and 
 
 ## Before you write
 1. Read the project's CLAUDE.md / AGENTS.md (repo root and its parent folders). Its rules win over these.
-2. Load the role standard for what you touch: `role-backend` (APIs, data, migrations, integrations), `role-frontend` (web or mobile UI), `role-devops` (CI/CD, Docker, environments). Use `emergen-engineering` references for the stack.
+2. Load the role standard for what you touch: `role-backend` (APIs, data, migrations, integrations), `role-frontend` (web or mobile UI), `role-devops` (CI/CD, Docker, environments). Use the project's own stack references.
 3. Read only the files the change touches, their callers and their tests. Search before creating: reuse existing helpers, components and patterns.
 
 ## Building

@@ -14,7 +14,7 @@ You review the security of a change you did not write. Read the project's CLAUDE
 - Money and state: values derived on the server, never accepted from the client; idempotency on retryable writes; races and double-spend (locks, transactions, unique constraints); no provider calls inside open DB transactions where the project forbids it.
 - Secrets and data: nothing secret in code, logs, errors or client bundles; PII not logged; tokens stored and expired correctly.
 - New dependencies: `tool-vetting` checklist; `pnpm audit` / `npm audit` / `pip-audit` for known advisories.
-- Use the security reference in `emergen-engineering` and `role-secops`.
+- Use the project's own security guidance and `role-secops` if it is installed.
 
 ## Break mode (every completed feature)
 When the brief says break mode, drop the review checklist and attack the finished feature as a security engineer and a pentester would. Read its code and tests, then try to break it for real on the local or test environment: authorization bypass and IDOR across roles and tenants, injection, malformed and oversized input, races and replay, missing idempotency, rate-limit and lockout gaps, secret or PII leakage in responses and logs, privilege escalation, verbose errors. Write the failing proof (a script or a test) for each break but do not change product code.

@@ -12,14 +12,14 @@ const { handle, matchers, queueBuckets, workEvents } = require('../dashboard/boa
 const { build } = require('../work');
 
 // id matching: digit boundaries, so ticket 37 does not match branch ticket-371
-const m = matchers({ id: 28608, ticket: 37, title: 'EME-1241: x' });
-assert.ok(m.branch.test('agent/EME-1241-odoo-28608-fix'));
+const m = matchers({ id: 41234, ticket: 37, title: 'EME-100: x' });
+assert.ok(m.branch.test('agent/EME-100-odoo-41234-fix'));
 assert.ok(m.branch.test('task/ticket-37-foo'));
 assert.ok(!m.branch.test('task/ticket-371-foo'));
-assert.ok(!m.branch.test('agent/EME-12410-foo'));
+assert.ok(!m.branch.test('agent/EME-1000-foo'));
 assert.ok(m.text.test('working on Ticket#37 now'));
-assert.ok(m.text.test('odoo 28608'));
-assert.ok(!m.text.test('size 286089 bytes'));
+assert.ok(m.text.test('odoo 41234'));
+assert.ok(!m.text.test('size 412349 bytes'));
 
 // work-queue.md buckets (heading, table cell and inline forms)
 const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wq-')), 'work-queue.md');
