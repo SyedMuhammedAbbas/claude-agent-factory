@@ -50,9 +50,11 @@ const SHELLS = /^(bash|sh|zsh|dash|pwsh|powershell)(\.exe)?$/i;
 const WRAPPERS = new Set(['sudo', 'command', 'exec', 'time', 'nohup', 'env', 'builtin']);
 
 // -> [{ tokens, dir }] with wrappers, env assignments and git global options removed; nested `bash -c "..."` expanded.
-function segments(cmd, cwd, depth = 0) {
+function segments(cmd, cwd, depth = 0, scope = {}) {
   const res = [];
-  for (const seg of splitSegments(cmd)) {
+  if (scope.text === undefined) scope.text = cmd;
+  const segs = splitSegments(cmd);
+  for (const [n, seg] of segs.entries()) {
     let t = tokenize(seg);
     while (t.length && (WRAPPERS.has(t[0]) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(t[0]) || t[0] === '&' || t[0] === '.')) t = t.slice(1);
     if (t[0] && t[0].startsWith('(')) t[0] = t[0].slice(1);
@@ -60,22 +62,68 @@ function segments(cmd, cwd, depth = 0) {
     if (/^(cd|pushd|Set-Location|sl)$/i.test(t[0]) && t[1]) { cwd = path.resolve(cwd || '.', toNative(t[t.length - 1])); continue; }
     if (SHELLS.test(t[0]) && depth < 3) {
       const ci = t.findIndex((x, i) => i > 0 && /^(-c|-Command|-command|\/c)$/.test(x));
-      if (ci > 0 && t[ci + 1]) { res.push(...segments(t.slice(ci + 1).join(' '), cwd, depth + 1)); continue; }
+      if (ci > 0 && t[ci + 1]) { res.push(...segments(t.slice(ci + 1).join(' '), cwd, depth + 1, scope)); continue; }
     }
-    if (t[0] === 'eval' && depth < 3) { res.push(...segments(t.slice(1).join(' '), cwd, depth + 1)); continue; }
+    if (t[0] === 'eval' && depth < 3) { res.push(...segments(t.slice(1).join(' '), cwd, depth + 1, scope)); continue; }
     let dir = cwd;
+    const config = [];
+    let aliasUnreadable = false;
     if (/^git(\.exe)?$/i.test(t[0])) {
-      const g = ['git'];
-      let i = 1;
-      for (; i < t.length && t[i].startsWith('-'); i++) {
-        if (t[i] === '-C') { dir = path.resolve(dir || '.', toNative(t[++i] || '.')); }
-        else if (['-c', '--git-dir', '--work-tree', '--namespace', '--exec-path'].includes(t[i])) i++;
+      let gitDir;
+      for (let hops = 0; ; hops++) {
+        let i = 1;
+        for (; i < t.length && t[i].startsWith('-'); i++) {
+          if (t[i] === '-C') { dir = path.resolve(dir || '.', toNative(t[++i] || '.')); }
+          else if (t[i] === '-c') config.push(t[++i] || '');
+          else if (t[i].startsWith('--config-env')) config.push(t[i].includes('=') ? t[i].slice(t[i].indexOf('=') + 1) : t[++i] || '');
+          else if (t[i] === '--git-dir') gitDir = t[++i] || '';
+          else if (t[i].startsWith('--git-dir=')) gitDir = t[i].slice('--git-dir='.length);
+          else if (['--work-tree', '--namespace', '--exec-path'].includes(t[i])) i++;
+        }
+        t = ['git'].concat(t.slice(i));
+        const alias = gitAlias(t[1], dir, gitDir, scope.text);
+        if (alias === null) break;
+        if (alias === undefined || hops >= 10) { aliasUnreadable = true; break; }
+        if (alias.startsWith('!')) {
+          const fed = n > 0 || t.some((x) => x.startsWith('<'));
+          if (depth >= 3 || fed || SHELLS.test(alias.slice(1).trim())) { aliasUnreadable = true; break; }
+          res.push(...segments([alias.slice(1), ...t.slice(2).map(shellQuote)].join(' '), dir, depth + 1, scope));
+          t = ['git'];
+          break;
+        }
+        t = ['git', ...tokenize(alias), ...t.slice(2)];
       }
-      t = g.concat(t.slice(i));
     }
-    res.push({ tokens: t, dir });
+    res.push({ tokens: t, dir, config, aliasUnreadable });
   }
   return res;
+}
+
+const GIT_BUILTINS = new Set(('add am annotate apply archive bisect blame branch bundle cat-file check-ignore checkout cherry cherry-pick '
+  + 'clean clone commit commit-tree config count-objects describe diff diff-files diff-index diff-tree difftool fetch filter-branch '
+  + 'for-each-ref format-patch fsck gc grep hash-object help init log ls-files ls-remote ls-tree merge merge-base mergetool mv '
+  + 'name-rev notes prune pull push range-diff read-tree rebase reflog remote repack replace reset restore rev-list rev-parse revert '
+  + 'rm send-email shortlog show show-branch show-ref sparse-checkout stash status submodule switch symbolic-ref tag update-index '
+  + 'update-ref var verify-commit verify-tag version whatchanged worktree write-tree').split(' '));
+
+const ALIAS_SOURCE_CHANGE = /\b(GIT_CONFIG\w*|HOME|XDG_CONFIG_HOME|USERPROFILE)\s*=|\$env:(HOME|USERPROFILE|XDG_CONFIG_HOME|GIT_CONFIG\w*)|alias\.|include(if)?\.|--config-env|\.gitconfig|\.git[\\/]+config|\bgit\b[^;&|\n]*\bconfig\b/i;
+
+const shellQuote = (x) => (/^[\w@%+=:,./-]+$/.test(x) ? x : `'${x.replace(/'/g, `'\\''`)}'`);
+
+function gitAlias(name, dir, gitDir, commandText) {
+  if (!name || name.startsWith('-') || GIT_BUILTINS.has(name)) return null;
+  if (!/^[\w.-]+$/.test(name) || ALIAS_SOURCE_CHANGE.test(commandText || '')) return undefined;
+  const timeout = Number(process.env.FACTORY_GATE_GIT_TIMEOUT_MS) || 5000;
+  const args = ['config', '--get', `alias.${name}`];
+  if (gitDir !== undefined) {
+    if (!gitDir || /[$`%]/.test(gitDir)) return undefined;
+    args.unshift('--git-dir', path.resolve(dir || '.', toNative(gitDir)));
+  }
+  try {
+    return execFileSync('git', args, { cwd: dir || undefined, timeout, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }).trim() || undefined;
+  } catch (e) {
+    return e.status === 1 && !e.signal ? null : undefined;
+  }
 }
 
 function toNative(p) {
@@ -161,7 +209,18 @@ function rmOutsideRepo(t, dir, cwd0) {
   if (!recursive) return false;
   const base = dir || cwd0 || process.cwd();
   const sessionRoot = gitInfo(cwd0 || base).root;
-  const temps = [norm(os.tmpdir()), ...[process.env.TEMP, process.env.TMP, ...CFG.scratchDirs].filter(Boolean).map((d) => norm(toNative(d)))];
+  const both = (d) => [...new Set([norm(d), norm(longPath(path.resolve(d)))])];
+  const temps = [os.tmpdir(), ...[process.env.TEMP, process.env.TMP, ...CFG.scratchDirs].filter(Boolean).map((d) => toNative(d))].flatMap(both);
+  const roots = sessionRoot ? both(sessionRoot) : [];
+  const cwds = cwd0 ? both(cwd0) : [];
+  const outside = (abs) => {
+    if (temps.some((a) => inside(abs, a))) return false;
+    if (sessionRoot) return !roots.some((r) => inside(abs, r));
+    const own = gitInfo(abs).root;
+    if (!own) return true;
+    const ownN = norm(own);
+    return !(inside(abs, ownN) && cwds.some((c) => ownN === c || inside(ownN, c)));
+  };
   const targets = t.slice(1).filter((x) => !x.startsWith('-'));
   if (!targets.length) return false;
   return targets.some((raw) => {
@@ -171,19 +230,47 @@ function rmOutsideRepo(t, dir, cwd0) {
     if (/[$`]/.test(p)) return true; // unresolvable expansion: protect
     const g = p.search(/[*?[]/);
     if (g >= 0) p = p.slice(0, g).replace(/[^/\\]*$/, '') || '.';
-    const abs = norm(path.resolve(base, toNative(p)));
-    if (temps.some((a) => inside(abs, a))) return false;
-    if (sessionRoot) return !inside(abs, norm(sessionRoot));
-    const own = gitInfo(abs).root; // the target's repo must sit under the (non-repo) cwd
-    return !(own && inside(abs, norm(own)) && (norm(own) === norm(cwd0) || inside(norm(own), norm(cwd0))));
+    const native = toNative(p);
+    return outside(norm(path.resolve(base, native))) || outside(norm(physicalPath(base, native)));
   });
 }
+
+function longPath(p) {
+  let cur = p;
+  const tail = [];
+  for (let i = 0; i < 40; i++) {
+    try { return path.join(fs.realpathSync.native(cur), ...tail); } catch {
+      const up = path.dirname(cur);
+      if (up === cur) break;
+      tail.unshift(path.basename(cur));
+      cur = up;
+    }
+  }
+  return p;
+}
+
+function physicalPath(base, p) {
+  const start = path.isAbsolute(p) ? path.parse(path.resolve(p)).root : path.resolve(base);
+  const parts = p.split(/[\\/]+/).filter((x, k) => x && !(k === 0 && /^[a-z]:$/i.test(x)));
+  const followLast = /[\\/]\.{0,2}$/.test(p) || /^\.{1,2}$/.test(parts[parts.length - 1] || '');
+  let cur = longPath(start);
+  parts.forEach((part, k) => {
+    if (part === '.') return;
+    if (part === '..') { cur = path.dirname(longPath(cur)); return; }
+    cur = path.join(cur, part);
+    if (k < parts.length - 1 || followLast) cur = longPath(cur);
+  });
+  return cur;
+}
+
+const gitAliasOverride = (t, dir, cwd0, s) => t[0] === 'git' && (s.aliasUnreadable || s.config.some((c) => /^(core\.hookspath|alias\.|include(if)?\.)/i.test(c)));
 
 const CHECKS = {
   push_protected_branch: { name: 'push to protected branch', fn: pushHitsProtected },
   merge_on_protected_branch: { name: 'merge on protected branch', fn: mergeOnProtected },
   kubectl_remote_context: { name: 'kubectl delete/apply on non-local context', fn: kubectlRemote },
   rm_outside_repo: { name: 'recursive delete outside repo/temp', fn: rmOutsideRepo },
+  git_alias_override: { name: 'git alias or config override', fn: gitAliasOverride },
 };
 
 const RULES = CFG.rules.map((r) => ({
@@ -198,7 +285,7 @@ function classify(command, cwd) {
   for (const s of segments(command, cwd)) {
     const line = s.tokens.join(' ');
     for (const r of RULES) if (r.scope === 'segment' && r.re.test(line)) return r.name;
-    for (const id of CFG.checks) if (CHECKS[id] && CHECKS[id].fn(s.tokens, s.dir, cwd)) return CHECKS[id].name;
+    for (const id of CFG.checks) if (CHECKS[id] && CHECKS[id].fn(s.tokens, s.dir, cwd, s)) return CHECKS[id].name;
   }
   return null;
 }
