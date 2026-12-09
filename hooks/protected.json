@@ -3,7 +3,7 @@
   "protectedBranches": ["staging", "main", "master", "production"],
   "localKubeContexts": ["docker-desktop", "minikube", "rancher-desktop", "colima", "orbstack", "kind-.*", "k3d-.*"],
   "scratchDirs": ["C:/Temp", "D:/Temp", "/tmp"],
-  "checks": ["push_protected_branch", "merge_on_protected_branch", "kubectl_remote_context", "rm_outside_repo"],
+  "checks": ["push_protected_branch", "merge_on_protected_branch", "kubectl_remote_context", "rm_outside_repo", "git_alias_override"],
   "rules": [
     { "name": "force push", "segment": "^git\\s+push\\b.*(\\s--force(-with-lease|-if-includes)?(=\\S*)?(\\s|$)|\\s-[a-zA-Z]*f[a-zA-Z]*(\\s|$)|\\s\\+\\S)" },
     { "name": "gh pr merge", "segment": "^gh\\s+pr\\s+merge\\b" },
